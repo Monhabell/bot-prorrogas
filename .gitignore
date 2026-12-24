@@ -1,0 +1,22 @@
+# --- Datos privados de cada usuario: NUNCA subir ---
+config.ini
+interfaz_estado.json
+*.log
+reporte_prorrogas_*.xlsx
+error_*.png
+pdfs_descargados/
+*.pdf
+~$*
+
+# Perfiles de navegador (guardan la sesión de Talento Humano)
+perfil_navegador/
+perfil_chrome_bot/
+
+# Copias que deja el actualizador
+respaldos/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/

@@ -1,0 +1,95 @@
+# Guía del bot de prórrogas
+
+## Qué hace
+Para cada persona de la hoja del Excel (por ejemplo "DICIEMBRE 2026"), el bot:
+1. Busca su documento (una prórroga, un contrato u otro anexo) en Trakio o en una carpeta.
+2. Entra a Talento Humano, busca a la persona y abre el contrato que dice el Excel.
+3. Sube el documento como anexo, si todavía no está.
+4. Si es una prórroga, corrige la Fecha de terminación del contrato.
+5. Al final deja un reporte en Excel con lo que hizo con cada persona.
+
+Siempre empiece con **Revisar**, que no guarda nada. Luego **pruebe con UNA persona** y solo después **aplique a todos**.
+
+---
+
+## Cómo verifica antes de subir algo
+
+### Prórrogas
+El bot **lee el PDF** y solo lo acepta si se cumple todo esto:
+- Tiene la cláusula **"PRORRÓGUESE ... Contrato No. XXXX de AAAA ... entre el D de MES de AAAA y el D de MES de AAAA"**.
+- El **número de contrato** del PDF es **el mismo del Excel**.
+- La prórroga **termina en el mes que se está procesando** (por ejemplo, diciembre de 2026).
+
+Si alguna de estas falla, no sube nada y lo deja en **REVISAR**, con el motivo en la columna Detalle.
+
+Además:
+- **PDF escaneado** (una imagen, no se puede leer): no lo sube. Revíselo usted a mano. Si está bien, escriba el documento de la persona en el campo **"PDF escaneados ya revisados"** y vuelva a correr.
+- **Fecha:** solo cambia la Fecha de terminación si la fecha del PDF y la **FECHA FINAL del Excel son iguales**. Si no coinciden, no la toca y lo deja en REVISAR.
+- **Nunca acorta una fecha:** si Talento Humano ya tiene una fecha posterior, solo lo reporta.
+- **Solo cambia la fecha si la prórroga del mes está anexada**, porque ya estaba o porque la acaba de subir.
+
+### Contrato inicial y otros documentos
+- Se suben como anexo con la Observación `TIPO_CPS_<contrato>`, por ejemplo `CONTRATO_CPS_4342_2026` o `RUT_CPS_4342_2026`.
+- **No cambian ninguna fecha.**
+- Contrato inicial: si la persona ya tiene un anexo tipo Contrato que no es prórroga, no sube otro y lo deja en REVISAR.
+
+### Siempre, para cualquier documento
+- Antes de subir, confirma que la pantalla abierta es la **del contrato y el documento correctos**.
+- **No duplica:** si ese anexo ya está en Talento Humano, lo salta. Se puede correr dos veces sin problema.
+- **Peso máximo 1 MB:** si el PDF pesa más, intenta comprimirlo sin perder calidad. Si no lo logra, lo deja en REVISAR.
+- **Después de guardar, vuelve a abrir** la pantalla y comprueba que el anexo y la fecha quedaron bien.
+- Antes de cada Guardar le pide **Enter** en la ventana negra, salvo que marque "sin pedir Enter".
+
+---
+
+## Cómo deben estar guardados los archivos (opción "Una carpeta")
+
+**Reglas generales**
+- Solo se toman archivos **PDF**.
+- La persona **debe estar en la hoja del Excel** que escogió. Así el bot sabe cuál es su contrato.
+- Use **una carpeta por tipo de documento**: una para prórrogas, otra para contratos, otra para RUT, etc.
+- Para contrato inicial y otros documentos, **un solo archivo por persona**. Para prórrogas puede haber varios: el bot escoge el que es del mes.
+- Cada archivo debe pesar **menos de 1 MB**. Si no está escaneado, el bot lo puede leer.
+
+**Si escoge "N° de documento"**, el nombre del archivo o de su subcarpeta debe tener la cédula:
+```
+Prorrogas diciembre\
+   65781935.pdf
+   1001043768_prorroga.pdf
+   prorroga 52749225 dic.pdf
+   1018467532\otrosi.pdf        <- subcarpeta con la cédula
+```
+
+**Si escoge "N° de contrato"**, el nombre debe tener el número y el año del contrato:
+```
+Contratos\
+   4342-2026.pdf
+   CPS_7809_2025.pdf
+   contrato 4168-2026 firmado.pdf
+```
+
+**Qué NO hacer**
+- Nombres sin el número: `prorroga.pdf`, `otrosi-dic.pdf` (el bot no sabe de quién es).
+- Archivos con la cédula o el contrato de dos personas distintas en el nombre.
+- Mezclar en la misma carpeta prórrogas, contratos y otros documentos.
+
+Los archivos que no coinciden con nadie de la hoja aparecen en el reporte como **"archivo sin asignar"**.
+
+---
+
+## Estados del reporte
+| Estado | Qué significa |
+|---|---|
+| OK al día | El anexo ya estaba y la fecha ya era la correcta |
+| HECHO | El bot subió el anexo y/o corrigió la fecha, y lo verificó |
+| PENDIENTE | (modo Revisar) Lo que haría al aplicar |
+| FALTA prórroga | No está ni en Talento Humano ni en Trakio o la carpeta: hay que pedírsela a la persona |
+| REVISAR | Hay algo que debe mirar usted (motivo en Detalle) |
+| ERROR | Algo falló: revise la captura `error_<documento>.png` y el log |
+
+---
+
+## Actualizaciones
+Al abrir la ventana, el bot revisa en GitHub si hay una versión nueva y le pregunta si quiere actualizar.
+También puede usar el botón **"Buscar actualizaciones"**.
+Al actualizar **no se toca** su `config.ini`, ni sus reportes, ni los PDF. La versión anterior queda guardada en `respaldos\`.

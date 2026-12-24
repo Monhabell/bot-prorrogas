@@ -2,7 +2,9 @@
 config.ini
 interfaz_estado.json
 *.log
-reporte_prorrogas_*.xlsx
+reporte_*.xlsx
+Plantilla*.xlsx
+*.xlsx
 error_*.png
 pdfs_descargados/
 *.pdf

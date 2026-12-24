@@ -95,6 +95,40 @@ Por ejemplo, ponga las hojas de vida en una carpeta y escoja "Otro tipo de anexo
 
 ---
 
+## Cargar horas (botón "⏱ Cargar HORAS…")
+Registra en Talento Humano las horas del mes de cada persona, en la pantalla **"Horas contrato"**
+(botón **Horas** al lado de Anexo).
+
+**Paso 1: generar la plantilla.** Escoja el Excel de horas (por ejemplo `EXEL FINAL PARA CARGUE.xlsx`) y la hoja,
+y dé clic en **Generar plantilla**. El bot toma de cada persona:
+- **CEDULA, NOMBRE y CONTRATO.**
+- **NRO HORAS** = columna "total masivas <MES>" (horas base + adicionales).
+- **NOVEDAD y OBSERVACIONES:**
+  - Con adicionales: "pago horas adicionales" y "pago de N horas adicionales por ausencia de perfil".
+  - Sin adicionales: "Sin novedad".
+
+Se abre la plantilla para que la **revise y corrija**, por ejemplo vacaciones, incapacidad u otra observación.
+NOVEDAD tiene una lista para escoger. Guarde y cierre el Excel.
+
+Columnas grises (PROCESO, ACCION, ENTORNO, NIVEL, ZONA, LOCALIDAD, PERFIL):
+- Si quedan **vacías**, el bot copia lo que tenía la persona **el último mes registrado** en Talento Humano.
+  Para eso abre ese registro solo para leerlo; no lo cambia.
+- Para una persona nueva, sin meses anteriores, hay que llenarlas. Use el texto del aplicativo o su comienzo,
+  por ejemplo `Bachiller / Operativo`, `6 - Transversal`, `Zonal`, `Urbano`, `21. No Aplica`.
+
+**Paso 2: revisar y cargar.** Siempre en este orden: **A. Revisar horas** (llena el formulario pero no guarda)
+→ **B. Cargar a UNA persona** → **C. Cargar horas a TODOS**.
+
+Cómo verifica:
+- Abre las horas **del contrato y el documento correctos**. Lo comprueba con el encabezado "Horas contrato Nro. … | Documento: …".
+- **No carga dos veces el mismo mes:** si ya está registrado con las mismas horas, queda "OK al día".
+  Si está registrado con otras horas, queda en REVISAR y no lo toca.
+- Si una opción de la plantilla no existe en el aplicativo, no guarda y dice cuáles son las opciones válidas.
+- Después de guardar, vuelve a abrir la pantalla y comprueba que el mes quedó con esas horas.
+- Deja el reporte `reporte_horas_....xlsx` (botón "Abrir último reporte de horas").
+
+---
+
 ## Cómo deben estar guardados los archivos (opción "Una carpeta")
 
 **Reglas generales**

@@ -957,6 +957,7 @@ def main():
     ap.add_argument("--auditar", action="store_true",
                     help="verifica (sin guardar) qué documentos le faltan a cada persona en TH")
     ap.add_argument("--sin-prorroga", action="store_true", help="con --auditar: no exigir la prórroga del mes")
+    ap.add_argument("--horas", metavar="PLANTILLA", help="carga las horas de la plantilla de horas (ver horas.py)")
     args = ap.parse_args()
 
     import importlib.util
@@ -973,7 +974,13 @@ def main():
 
     cfg = cargar_config()
     modo = "aplicar" if args.aplicar else "revisar"
-    personas = leer_personas(cfg.get("excel", "ruta"), cfg.get("excel", "hoja"))
+    if args.horas:
+        if not Path(args.horas).exists():
+            sys.exit(f"No encuentro la plantilla de horas: {args.horas}")
+        personas = [{"documento": "horas"}]  # las personas salen de la plantilla de horas
+        args.solo_horas, args.solo = args.solo, None
+    else:
+        personas = leer_personas(cfg.get("excel", "ruta"), cfg.get("excel", "hoja"))
     if args.solo:
         personas = [p for p in personas if p["documento"] == args.solo]
         if not personas:
@@ -984,7 +991,9 @@ def main():
     filas = []
 
     locales, trakio, en_trakio = None, None, {}
-    if args.listar_tipos:
+    if args.horas:
+        pass  # no necesita Trakio ni carpeta
+    elif args.listar_tipos:
         personas = personas[:1]
     elif args.auditar:
         pass  # solo mira Talento Humano: no necesita Trakio ni carpeta
@@ -1006,7 +1015,8 @@ def main():
     que = {"prorroga": "prórrogas", "contrato": "contrato inicial", "otro": f"tipo '{args.tipo_nombre}'"}[args.tipo]
     if args.auditar:
         que = "VERIFICAR DOCUMENTOS (no guarda nada)"
-    log(f"===== Inicio modo {modo.upper()} — {que} — {len(personas)} persona(s) =====")
+    if not args.horas:
+        log(f"===== Inicio modo {modo.upper()} — {que} — {len(personas)} persona(s) =====")
     if not personas:
         if filas:
             log(f"Reporte: {guardar_reporte(filas, modo)}")
@@ -1027,6 +1037,13 @@ def main():
             cerrar = ctx.close
         th = TalentoHumano(page, cfg.get("talento_humano", "url"), confirmar=args.aplicar and args.confirmar)
         th.asegurar_sesion()
+        if args.horas:
+            import horas
+            try:
+                horas.ejecutar(th, args.horas, args.aplicar, args.solo_horas, page)
+            finally:
+                cerrar()
+            return
         if args.listar_tipos:
             try:
                 p = personas[0]

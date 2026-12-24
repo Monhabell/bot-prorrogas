@@ -236,6 +236,7 @@ class App(tk.Tk):
         f5.grid(sticky="ew", padx=10, pady=(8, 0))
         ttk.Button(f5, text="¿Cómo funciona? (verificación y archivos)", command=self.mostrar_guia).pack(side="left")
         ttk.Button(f5, text="Buscar actualizaciones", command=lambda: self.buscar_actualizacion(True)).pack(side="left", padx=6)
+        ttk.Button(f5, text="⏱ Cargar HORAS…", command=lambda: VentanaHoras(self)).pack(side="left")
         self.lbl_version = ttk.Label(f5, foreground="#555", text=f"Versión {version_actual()}")
         self.lbl_version.pack(side="right")
 
@@ -560,6 +561,153 @@ class App(tk.Tk):
         reportes = sorted(AQUI.glob("reporte_*.xlsx"), key=lambda p: p.stat().st_mtime)
         if not reportes:
             messagebox.showinfo("Reporte", "Todavía no hay reportes.")
+            return
+        os.startfile(reportes[-1])
+
+
+class VentanaHoras(tk.Toplevel):
+    """Cargue de horas: generar la plantilla desde el Excel, revisarla y cargarla en Talento Humano."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("Cargar horas — Talento Humano")
+        self.resizable(False, False)
+        est = leer_estado()
+        self.var_excel = tk.StringVar(value=est.get("horas_excel", r"D:\Perfil\Documentos\EXEL TALENTO HUMANO\EXEL FINAL PARA CARGUE.xlsx"))
+        self.var_hoja = tk.StringVar(value=est.get("horas_hoja", ""))
+        self.var_plantilla = tk.StringVar(value=est.get("horas_plantilla", ""))
+        self.var_doc = tk.StringVar(value=app.var_doc.get())
+        pad = {"padx": 10, "pady": 5}
+        r = ttk.Frame(self, padding=12)
+        r.grid()
+
+        f1 = ttk.LabelFrame(r, text=" 1. Generar la plantilla de horas ", padding=8)
+        f1.grid(sticky="ew", **pad)
+        ttk.Label(f1, text="Excel de horas:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(f1, textvariable=self.var_excel, width=60).grid(row=0, column=1, sticky="w")
+        ttk.Button(f1, text="Buscar…", command=self.buscar_excel).grid(row=0, column=2, padx=4)
+        ttk.Label(f1, text="Hoja:").grid(row=1, column=0, sticky="w", pady=4)
+        self.combo = ttk.Combobox(f1, textvariable=self.var_hoja, width=28)
+        self.combo.grid(row=1, column=1, sticky="w")
+        ttk.Label(f1, text=f"Mes: {app.var_mes.get()} {app.var_anio.get()}  (se cambia en la ventana principal)",
+                  foreground="#555").grid(row=2, column=1, sticky="w")
+        ttk.Button(f1, text="Generar plantilla", command=self.generar).grid(row=1, column=2, padx=4)
+        ttk.Label(f1, foreground="#2F5597", justify="left", text=(
+            "Toma CEDULA, NOMBRE, CONTRATO y las columnas HORAS / ADICIONALES / total masivas del mes.\n"
+            "Con adicionales pone la novedad 'pago horas adicionales'; sin adicionales, 'Sin novedad'.\n"
+            "Proceso, Acción, Entorno, Nivel, Zona, Localidad y Perfil: vacíos = se copian del mes anterior en TH.")
+        ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+        f2 = ttk.LabelFrame(r, text=" 2. Revisar y cargar ", padding=8)
+        f2.grid(sticky="ew", **pad)
+        ttk.Label(f2, text="Plantilla:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(f2, textvariable=self.var_plantilla, width=60).grid(row=0, column=1, columnspan=2, sticky="w")
+        ttk.Button(f2, text="Buscar…", command=self.buscar_plantilla).grid(row=0, column=3, padx=4)
+        ttk.Button(f2, text="Abrir plantilla", command=lambda: self.app.abrir(self.var_plantilla.get())).grid(
+            row=1, column=1, sticky="w", pady=4)
+        ttk.Button(f2, text="A. Revisar horas (no guarda nada)", width=34, command=lambda: self.correr("revisar")).grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Button(f2, text="B. Cargar a UNA persona", width=34, command=lambda: self.correr("una")).grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Label(f2, text="Documento:").grid(row=3, column=2, sticky="e")
+        ttk.Entry(f2, textvariable=self.var_doc, width=16).grid(row=3, column=3, sticky="w")
+        ttk.Button(f2, text="C. Cargar horas a TODOS", width=34, command=lambda: self.correr("todos")).grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Label(f2, foreground="#555", text="No carga dos veces el mismo mes. Al terminar: 'Abrir último reporte'.").grid(
+            row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Button(f2, text="Abrir último reporte de horas", command=self.ultimo_reporte).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.after(100, self.cargar_hojas)
+
+    def guardar_estado(self):
+        est = leer_estado()
+        est.update(horas_excel=self.var_excel.get(), horas_hoja=self.var_hoja.get(), horas_plantilla=self.var_plantilla.get())
+        guardar_estado(est)
+
+    def buscar_excel(self):
+        ruta = filedialog.askopenfilename(parent=self, title="Excel de horas", filetypes=[("Excel", "*.xlsx *.xlsm")])
+        if ruta:
+            self.var_excel.set(str(Path(ruta)))
+            self.cargar_hojas()
+
+    def buscar_plantilla(self):
+        ruta = filedialog.askopenfilename(parent=self, title="Plantilla de horas", filetypes=[("Excel", "*.xlsx")])
+        if ruta:
+            self.var_plantilla.set(str(Path(ruta)))
+            self.guardar_estado()
+
+    def cargar_hojas(self):
+        ruta = self.var_excel.get().strip()
+        if not ruta or not Path(ruta).exists():
+            return
+        try:
+            hojas = hojas_del_excel(ruta)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("Excel", f"No pude abrir el Excel:\n{e}", parent=self)
+            return
+        self.combo["values"] = hojas
+        if self.var_hoja.get() not in hojas:
+            mes_txt = f"{self.app.var_mes.get()} {self.app.var_anio.get()}"
+            self.var_hoja.set(next((h for h in hojas if h.strip() == mes_txt), hojas[0]))
+
+    def generar(self):
+        ruta, hoja = self.var_excel.get().strip(), self.var_hoja.get()
+        if not Path(ruta).exists() or not hoja:
+            messagebox.showerror("Plantilla", "Escoge el Excel de horas y la hoja.", parent=self)
+            return
+        anio, mes_txt = int(self.app.var_anio.get()), self.app.var_mes.get()
+        mes = MESES.index(mes_txt) + 1
+        salida = filedialog.asksaveasfilename(parent=self, title="Guardar plantilla de horas", defaultextension=".xlsx",
+                                              initialdir=str(Path(ruta).parent),
+                                              initialfile=f"Plantilla horas {mes_txt} {anio}.xlsx",
+                                              filetypes=[("Excel", "*.xlsx")])
+        if not salida:
+            return
+        try:
+            import horas
+            _ruta, n = horas.generar_plantilla(ruta, hoja, anio, mes, salida)
+        except PermissionError:
+            messagebox.showerror("Plantilla", "No pude guardar: ¿tienes ese archivo abierto en Excel?", parent=self)
+            return
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("Plantilla", f"No pude generar la plantilla:\n{e}", parent=self)
+            return
+        self.var_plantilla.set(str(Path(salida)))
+        self.guardar_estado()
+        messagebox.showinfo("Plantilla", f"Plantilla creada con {n} personas.\n\nSe va a abrir: revísala, corrige lo que "
+                                         "haga falta, guárdala y ciérrala.\nDespués usa 'A. Revisar horas'.", parent=self)
+        os.startfile(salida)
+
+    def correr(self, modo):
+        plantilla = self.var_plantilla.get().strip()
+        if not plantilla or not Path(plantilla).exists():
+            messagebox.showerror("Horas", "Escoge la plantilla de horas (o genérala en el paso 1).", parent=self)
+            return
+        self.guardar_estado()
+        args = ["--horas", plantilla]
+        if modo == "una":
+            doc = self.var_doc.get().strip()
+            if not re.fullmatch(r"\d{5,12}", doc):
+                messagebox.showerror("Horas", "Escribe el documento de la persona.", parent=self)
+                return
+            args += ["--aplicar", "--solo", doc]
+        elif modo == "todos":
+            if not messagebox.askyesno("Cargar horas", "Va a REGISTRAR las horas en Talento Humano para todas las "
+                                       "personas de la plantilla, de una vez.\n\n¿Ya corriste 'Revisar horas' y "
+                                       "probaste con una persona?", icon="warning", parent=self):
+                return
+            args += ["--aplicar"]
+        if self.app.var_confirmar.get() and modo != "revisar":
+            args += ["--confirmar"]
+        titulo = {"revisar": "HORAS - REVISAR", "una": "HORAS - UNA persona", "todos": "HORAS - TODOS"}[modo]
+        subprocess.Popen([python_consola(), str(Path(__file__).resolve()), "--consola", titulo, *args],
+                         cwd=AQUI, creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+    def ultimo_reporte(self):
+        reportes = sorted(AQUI.glob("reporte_horas_*.xlsx"), key=lambda p: p.stat().st_mtime)
+        if not reportes:
+            messagebox.showinfo("Reporte", "Todavía no hay reportes de horas.", parent=self)
             return
         os.startfile(reportes[-1])
 

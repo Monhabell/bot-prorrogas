@@ -684,6 +684,27 @@ class VentanaHoras(tk.Toplevel):
         if not plantilla or not Path(plantilla).exists():
             messagebox.showerror("Horas", "Escoge la plantilla de horas (o genérala en el paso 1).", parent=self)
             return
+        import horas
+        try:
+            es = horas.es_plantilla(plantilla)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("Horas", f"No pude abrir el archivo:\n{e}", parent=self)
+            return
+        if not es:
+            # Escogieron el Excel de horas en vez de la plantilla: se genera y se abre para revisarla.
+            try:
+                nueva = horas.preparar(plantilla, int(self.app.var_anio.get()), MESES.index(self.app.var_mes.get()) + 1)
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror("Horas", f"Ese archivo no es una plantilla de horas y no pude generarla:\n{e}",
+                                     parent=self)
+                return
+            self.var_plantilla.set(str(nueva))
+            self.guardar_estado()
+            messagebox.showinfo("Horas", "Ese archivo es el Excel de horas, no la plantilla.\n\n"
+                                         f"Ya generé la plantilla:\n{nueva}\n\nSe va a abrir: revísala, guárdala y "
+                                         "ciérrala. Después vuelve a dar clic en el botón.", parent=self)
+            os.startfile(nueva)
+            return
         self.guardar_estado()
         args = ["--horas", plantilla]
         if modo == "una":

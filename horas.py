@@ -74,6 +74,9 @@ def generar_plantilla(ruta_excel, hoja, anio, mes, salida):
 
     c_doc = enc.index(next(h for h in enc if h in ("CEDULA", "DOCUMENTO", "CC", "IDENTIFICACION")))
     c_add, c_hor, c_tot = col("ADICIONALES"), col(f"HORAS {mes_txt}"), col(f"TOTAL MASIVAS {mes_txt}")
+    if c_hor is None and c_tot is None:
+        raise ValueError(f"La hoja '{hoja}' no tiene columnas de horas de {mes_txt} "
+                         f"('HORAS {mes_txt}' o 'total masivas {mes_txt}'). ¿Es el mes correcto?")
     por_doc = {}
     for f in filas[info["fila_encabezado"]:]:
         doc = str(f[c_doc] or "").strip().split(".")[0]
@@ -435,8 +438,43 @@ def guardar_reporte(filas):
     return ruta
 
 
-def ejecutar(th, plantilla, aplicar, solo=None, page=None):
-    filas = leer_plantilla(plantilla)
+def es_plantilla(ruta):
+    wb = openpyxl.load_workbook(ruta, read_only=True)
+    try:
+        enc = [_t(c) for c in next(wb.worksheets[0].iter_rows(max_row=1, values_only=True)) if c is not None]
+    finally:
+        wb.close()
+    return "NRO HORAS" in enc and "NOVEDAD" in enc
+
+
+def preparar(ruta, anio, mes):
+    """Si 'ruta' ya es una plantilla de horas, la devuelve. Si es el Excel de horas (el de Talento Humano),
+    genera la plantilla del mes en la carpeta del bot y devuelve esa."""
+    if es_plantilla(ruta):
+        return Path(ruta)
+    wb = openpyxl.load_workbook(ruta, read_only=True)
+    hojas = wb.sheetnames
+    wb.close()
+    objetivo = f"{MESES[mes]} {anio}"
+    hoja = next((h for h in hojas if _t(h) == objetivo), hojas[0])
+    salida = AQUI / f"plantilla_horas_{MESES[mes].lower()}_{anio}.xlsx"
+    if salida.exists() and salida.stat().st_mtime > Path(ruta).stat().st_mtime:
+        log(f"Uso la plantilla ya generada (puede tener correcciones tuyas): {salida}")
+        return salida
+    _r, n = generar_plantilla(ruta, hoja, anio, mes, salida)
+    log(f"El archivo no era la plantilla: la generé desde '{Path(ruta).name}' (hoja '{hoja}', {n} personas, "
+        f"{MESES[mes].lower()} {anio}) y la guardé en {salida}")
+    return salida
+
+
+def ejecutar(th, plantilla, aplicar, solo=None, page=None, anio=None, mes=None):
+    try:
+        plantilla = preparar(plantilla, anio, mes) if anio and mes else Path(plantilla)
+        filas = leer_plantilla(plantilla)
+    except (ValueError, StopIteration, KeyError) as e:
+        log(f"No puedo usar '{Path(plantilla).name}': {e or 'no tiene las columnas esperadas'}")
+        log("Use 'Generar plantilla' en la ventana de horas y escoja esa plantilla.")
+        return []
     if solo:
         filas = [f for f in filas if f["documento"] == solo]
     log(f"===== Horas — {'APLICAR' if aplicar else 'REVISAR (no guarda nada)'} — {len(filas)} persona(s) — {Path(plantilla).name} =====")

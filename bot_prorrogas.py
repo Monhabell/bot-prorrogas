@@ -977,6 +977,13 @@ def main():
     if args.horas:
         if not Path(args.horas).exists():
             sys.exit(f"No encuentro la plantilla de horas: {args.horas}")
+        import horas
+        try:  # si escogieron el Excel de horas en vez de la plantilla, se genera la plantilla aquí
+            args.horas = str(horas.preparar(args.horas, cfg.getint("proceso", "anio"), cfg.getint("proceso", "mes")))
+            horas.leer_plantilla(args.horas)
+        except (ValueError, StopIteration, KeyError) as e:
+            sys.exit(f"No puedo usar ese archivo de horas: {e}\n"
+                     "Use 'Generar plantilla' en la ventana de horas y escoja esa plantilla.")
         personas = [{"documento": "horas"}]  # las personas salen de la plantilla de horas
         args.solo_horas, args.solo = args.solo, None
     else:
@@ -1040,7 +1047,8 @@ def main():
         if args.horas:
             import horas
             try:
-                horas.ejecutar(th, args.horas, args.aplicar, args.solo_horas, page)
+                horas.ejecutar(th, args.horas, args.aplicar, args.solo_horas, page,
+                               cfg.getint("proceso", "anio"), cfg.getint("proceso", "mes"))
             finally:
                 cerrar()
             return

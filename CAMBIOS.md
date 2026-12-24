@@ -7,3 +7,4 @@
 - El Excel solo necesita CEDULA, NOMBRE, CONTRATO y FECHA FINAL (en cualquier orden). Botones "Comprobar Excel" y "Crear plantilla".
 - Guía "¿Cómo funciona?": cómo verifica y cómo guardar los archivos.
 - Actualizaciones automáticas desde GitHub.
+- El aviso "Información ingresada OK" del aplicativo se cierra solo.

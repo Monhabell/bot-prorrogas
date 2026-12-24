@@ -428,15 +428,19 @@ class TalentoHumano:
             pop.wait_for(state="visible", timeout=3000)
         except Exception:  # noqa: BLE001
             return
-        texto = pop.inner_text()
-        log(f"   ventana del aplicativo: {' '.join(texto.split())[:200]}")
-        if self.confirmar:
-            input(">>> El aplicativo mostró una ventana. Respóndela tú en el navegador y presiona Enter aquí... ")
+        texto = " ".join(pop.inner_text().split())
+        log(f"   ventana del aplicativo: {texto[:200]}")
+        # "Información ingresada OK" y similares son solo avisos de éxito: se cierran solos.
+        # Otro mensaje (posible error) lo responde la persona si está en modo con confirmación;
+        # en todo caso, después de guardar el bot vuelve a abrir la pantalla y verifica.
+        exito = re.search(r"\bOK\b|INGRESAD|GUARDAD|EXITO|CORRECTAMENTE|ACTUALIZAD", sin_tildes(texto))
+        if self.confirmar and not exito:
+            input(">>> El aplicativo mostró una ventana que no es de éxito. Respóndela en el navegador y presiona Enter aquí... ")
         else:
             try:
                 with self.page.expect_navigation(timeout=15000):
                     self.page.click(".swal2-confirm")
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - puede cerrar sin navegar
                 pass
         self.page.wait_for_load_state("load")
 

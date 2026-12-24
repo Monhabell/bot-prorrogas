@@ -8,4 +8,5 @@
 - Guía "¿Cómo funciona?": cómo verifica y cómo guardar los archivos.
 - Actualizaciones automáticas desde GitHub.
 - La fecha de terminación se pone según la prórroga (PDF), aunque el Excel diga otra.
+- Aplica de una vez, sin pedir Enter en cada registro (opción "Preguntar" para ir paso a paso).
 - El aviso "Información ingresada OK" del aplicativo se cierra solo.

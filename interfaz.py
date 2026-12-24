@@ -111,7 +111,7 @@ class App(tk.Tk):
         self.var_mes = tk.StringVar(value=MESES[mes - 1])
         self.var_doc = tk.StringVar()
         self.var_verif = tk.StringVar()
-        self.var_sin_conf = tk.BooleanVar(value=False)
+        self.var_confirmar = tk.BooleanVar(value=False)
 
         pad = {"padx": 10, "pady": 4}
         raiz = ttk.Frame(self, padding=12)
@@ -206,8 +206,8 @@ class App(tk.Tk):
         ttk.Entry(f3, textvariable=self.var_doc, width=16).grid(row=3, column=2, sticky="w")
 
         ttk.Button(f3, text="C. Aplicar a TODOS", width=30, command=self.todos).grid(row=4, column=0, sticky="w")
-        ttk.Checkbutton(f3, text="Sin pedir Enter antes de cada Guardar (solo si ya confías)",
-                        variable=self.var_sin_conf).grid(row=4, column=1, columnspan=2, sticky="w")
+        ttk.Checkbutton(f3, text="Preguntar (Enter) antes de cada Guardar, para ir paso a paso",
+                        variable=self.var_confirmar).grid(row=4, column=1, columnspan=2, sticky="w")
 
         # --- 4. Resultados
         f4 = ttk.LabelFrame(raiz, text=" 4. Resultados ", padding=8)
@@ -219,7 +219,7 @@ class App(tk.Tk):
                    command=lambda: self.abrir(AQUI / "pdfs_descargados")).grid(row=0, column=3, padx=3)
 
         ttk.Label(raiz, foreground="#555",
-                  text="El bot corre en una ventana negra aparte: ahí presionas Enter para confirmar cada Guardar.").grid(
+                  text="El bot corre en una ventana negra aparte y hace todo solo. Puedes ver el avance ahí.").grid(
             sticky="w", padx=10, pady=(6, 0))
 
         f5 = ttk.Frame(raiz)
@@ -526,16 +526,17 @@ class App(tk.Tk):
         if not re.fullmatch(r"\d{5,12}", doc):
             messagebox.showerror("Documento", "Escribe el número de documento de la persona.")
             return
-        self.correr(["--aplicar", "--solo", doc], f"APLICAR a {doc}")
+        self.correr(["--aplicar", "--solo", doc] + (["--confirmar"] if self.var_confirmar.get() else []),
+                   f"APLICAR a {doc}")
 
     def todos(self):
-        sin = self.var_sin_conf.get()
+        paso = self.var_confirmar.get()
         aviso = ("Va a GUARDAR en Talento Humano para todas las personas de la hoja"
-                 + (" SIN pedir confirmación." if sin else ", pidiendo Enter antes de cada Guardar.")
+                 + (", pidiendo Enter antes de cada Guardar." if paso else " DE UNA VEZ, sin preguntar en cada registro.")
                  + "\n\n¿Ya corriste Revisar y probaste con una persona?")
         if not messagebox.askyesno("Aplicar a todos", aviso, icon="warning"):
             return
-        self.correr(["--aplicar"] + (["--sin-confirmar"] if sin else []), "APLICAR a TODOS")
+        self.correr(["--aplicar"] + (["--confirmar"] if paso else []), "APLICAR a TODOS")
 
     def ultimo_reporte(self):
         reportes = sorted(AQUI.glob("reporte_prorrogas_*.xlsx"), key=lambda p: p.stat().st_mtime)

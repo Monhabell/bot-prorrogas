@@ -11,9 +11,9 @@ Para cada persona de la hoja del Excel (por defecto "NOVIEMBRE 2026"):
 Modos:
   python bot_prorrogas.py                       -> REVISAR: no guarda nada, solo reporta lo que haría
   python bot_prorrogas.py --aplicar --solo 1000693246
-                                                -> APLICA a una sola persona, pidiendo Enter antes de cada Guardar
-  python bot_prorrogas.py --aplicar             -> APLICA a todos, pidiendo Enter antes de cada Guardar
-  python bot_prorrogas.py --aplicar --sin-confirmar   (solo cuando ya confíes en él)
+                                                -> APLICA a una sola persona, de una vez
+  python bot_prorrogas.py --aplicar             -> APLICA a todos, de una vez (sin preguntar)
+  python bot_prorrogas.py --aplicar --confirmar -> pide Enter antes de cada Guardar (para mirar paso a paso)
   --verificado 35254368   acepta el PDF escaneado de esa persona después de revisarlo tú a mano
 
 Desde una carpeta (en vez de Trakio):
@@ -820,7 +820,8 @@ def main():
     ap = argparse.ArgumentParser(description="Bot de prórrogas Talento Humano")
     ap.add_argument("--aplicar", action="store_true", help="guarda en el aplicativo (sin esto solo revisa)")
     ap.add_argument("--solo", help="procesar solo este documento")
-    ap.add_argument("--sin-confirmar", action="store_true", help="no pedir Enter antes de cada Guardar")
+    ap.add_argument("--confirmar", action="store_true", help="pedir Enter antes de cada Guardar (paso a paso)")
+    ap.add_argument("--sin-confirmar", action="store_true", help=argparse.SUPPRESS)  # ya es lo normal; se acepta por compatibilidad
     ap.add_argument("--verificado", action="append", default=[],
                     help="documento cuyo PDF escaneado ya revisaste a mano (se puede repetir)")
     ap.add_argument("--carpeta", help="tomar los PDF de esta carpeta en vez de Trakio")
@@ -893,7 +894,7 @@ def main():
                 channel=cfg.get("navegador", "canal", fallback="chrome") or None, slow_mo=150)
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             cerrar = ctx.close
-        th = TalentoHumano(page, cfg.get("talento_humano", "url"), confirmar=args.aplicar and not args.sin_confirmar)
+        th = TalentoHumano(page, cfg.get("talento_humano", "url"), confirmar=args.aplicar and args.confirmar)
         th.asegurar_sesion()
         if args.listar_tipos:
             try:

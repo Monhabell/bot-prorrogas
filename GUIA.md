@@ -62,7 +62,7 @@ Además:
 - **No duplica:** si ese anexo ya está en Talento Humano, lo salta. Se puede correr dos veces sin problema.
 - **Peso máximo 1 MB:** si el PDF pesa más, intenta comprimirlo sin perder calidad. Si no lo logra, lo deja en REVISAR.
 - **Después de guardar, vuelve a abrir** la pantalla y comprueba que el anexo y la fecha quedaron bien.
-- Antes de cada Guardar le pide **Enter** en la ventana negra, salvo que marque "sin pedir Enter".
+- Trabaja **de una vez**, sin preguntar en cada registro, y cierra solo los avisos de éxito del aplicativo. Si quiere ir paso a paso, marque "Preguntar (Enter) antes de cada Guardar".
 
 ---
 

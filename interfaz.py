@@ -209,6 +209,16 @@ class App(tk.Tk):
         ttk.Checkbutton(f3, text="Preguntar (Enter) antes de cada Guardar, para ir paso a paso",
                         variable=self.var_confirmar).grid(row=4, column=1, columnspan=2, sticky="w")
 
+        # --- Verificar documentos completos
+        fv = ttk.LabelFrame(raiz, text=" Verificar documentos completos (no guarda nada) ", padding=8)
+        fv.grid(sticky="ew", **pad)
+        self.var_exigir_prorroga = tk.BooleanVar(value=True)
+        ttk.Button(fv, text="D. Verificar a TODOS", width=30, command=self.verificar_documentos).grid(row=0, column=0, sticky="w")
+        ttk.Label(fv, text="Revisa en Talento Humano los anexos de cada persona y\n"
+                           "hace un Excel con quién está completo y qué le falta.").grid(row=0, column=1, sticky="w", padx=10)
+        ttk.Checkbutton(fv, text="Exigir también la prórroga del mes", variable=self.var_exigir_prorroga).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
         # --- 4. Resultados
         f4 = ttk.LabelFrame(raiz, text=" 4. Resultados ", padding=8)
         f4.grid(sticky="ew", **pad)
@@ -538,8 +548,16 @@ class App(tk.Tk):
             return
         self.correr(["--aplicar"] + (["--confirmar"] if paso else []), "APLICAR a TODOS")
 
+    def verificar_documentos(self):
+        args = ["--auditar"] + ([] if self.var_exigir_prorroga.get() else ["--sin-prorroga"])
+        doc = self.var_doc.get().strip()
+        if re.fullmatch(r"\d{5,12}", doc) and messagebox.askyesno(
+                "Verificar", f"¿Verificar solo a {doc}?\n(No = verificar a todas las personas de la hoja)"):
+            args += ["--solo", doc]
+        self.correr(args, "VERIFICAR DOCUMENTOS", con_origen=False)
+
     def ultimo_reporte(self):
-        reportes = sorted(AQUI.glob("reporte_prorrogas_*.xlsx"), key=lambda p: p.stat().st_mtime)
+        reportes = sorted(AQUI.glob("reporte_*.xlsx"), key=lambda p: p.stat().st_mtime)
         if not reportes:
             messagebox.showinfo("Reporte", "Todavía no hay reportes.")
             return

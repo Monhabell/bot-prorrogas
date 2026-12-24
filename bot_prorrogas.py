@@ -367,6 +367,23 @@ class TalentoHumano:
             raise RuntimeError(f"El tipo de anexo '{nombre}' no es claro en el aplicativo. Tipos: {lista}")
         return parecidos[0]["valor"], parecidos[0]["texto"]
 
+    def leer_anexos_otros(self):
+        """Tabla de anexos con columna 'Asociar' (documentos de la persona en otros contratos).
+        Se lee por el nombre de los encabezados; si no existe devuelve []."""
+        return self.page.evaluate("""() => {
+            const t = [...document.querySelectorAll('table')].find(t =>
+                [...t.querySelectorAll('th')].some(h => h.innerText.includes('Asociar')));
+            if (!t) return [];
+            const hs = [...t.querySelectorAll('th')].map(h => h.innerText.trim().toLowerCase());
+            const i = txt => hs.findIndex(h => h.includes(txt));
+            const iTipo = i('tipo'), iArch = i('archivo'), iObs = i('observ');
+            if (iTipo < 0) return [];
+            return [...t.querySelectorAll('tbody tr')].filter(tr => tr.cells.length > iTipo).map(tr => {
+                const c = [...tr.cells].map(x => x.innerText.trim().replace(/\\s+/g, ' '));
+                return {tipo: c[iTipo] || '', archivo: iArch >= 0 ? c[iArch] : '', obs: iObs >= 0 ? c[iObs] : ''};
+            });
+        }""")
+
     def subir_anexo(self, anio, mes, pdf, observacion, tipo=TIPO_ANEXO_CONTRATO):
         f = self.page.locator('form:has(input[name="registrarAnexo"])')
         f.locator('input[name="valorAnio"]').fill(str(anio))
@@ -788,6 +805,111 @@ def procesar_anexo(persona, th, archivos, cfg, aplicar, carpeta, tipo, tipo_nomb
     return fila
 
 
+# ----------------------------------------------------------------------------- verificar documentos completos
+
+PRORROGA_COL = "Prórroga del mes"
+CONTRATO_COL = "Contrato inicial"
+
+
+def clave_tipo(texto):
+    """'Registros profesionales (Tarjeta ...)' -> 'REGISTROS PROFESIONALES' (las dos primeras palabras)."""
+    return " ".join(re.sub(r"[^A-Z ]", " ", sin_tildes(texto)).split()[:2])
+
+
+def etiqueta_tipo(texto):
+    """Nombre corto para la columna del reporte: 'Registros profesionales (Tarjeta ...)' -> 'Registros profesionales'."""
+    return texto.split("(")[0].strip() or texto
+
+
+def es_prorroga(obs):
+    return bool(re.search(r"PRORROG|PORROG|OTROSI|ADICION", sin_tildes(obs)))
+
+
+def auditar(persona, th, tipos, anio, mes):
+    """Revisa (sin guardar nada) qué documentos tiene el contrato de la persona en TH.
+    Para 'Contrato' separa el contrato inicial de la prórroga del mes."""
+    doc = persona["documento"]
+    fila = {**persona, "docs": {}, "faltan": [], "estado": "", "detalle": ""}
+    lista = th.contratos(doc)
+    c = th.elegir_contrato(lista, doc, persona["contrato"])
+    if not c:
+        encontrados = ", ".join(x["nro"] for x in lista if x["documento_fila"] == doc) or "ninguno"
+        fila.update(estado="REVISAR", detalle=f"No encontré el contrato {persona['contrato']} en TH (tiene: {encontrados})")
+        return fila
+    fila["contrato_th"] = c["nro"]
+    th.abrir_anexos(doc, c)
+    propios, otros = th.leer_anexos(), th.leer_anexos_otros()
+
+    def estado_de(anexos_propios, anexos_otros):
+        buenos = [a for a in anexos_propios if "no encontrado" not in a["archivo"].lower()]
+        if buenos:
+            return "✔"
+        if anexos_propios:
+            return "✘ sin archivo en el servidor"
+        if [a for a in anexos_otros if "no encontrado" not in a["archivo"].lower()]:
+            return "✘ está en otro contrato (asociar)"
+        return "✘ falta"
+
+    for t in tipos:
+        k = clave_tipo(t)
+        mios = [a for a in propios if clave_tipo(a["tipo"]) == k]
+        ajenos = [a for a in otros if clave_tipo(a["tipo"]) == k]
+        if k == "CONTRATO":
+            fila["docs"][CONTRATO_COL] = estado_de([a for a in mios if not es_prorroga(a["obs"])],
+                                                   [a for a in ajenos if not es_prorroga(a["obs"])])
+            fila["docs"][PRORROGA_COL] = "✔" if ya_anexada(propios, mes, anio) else "✘ falta"
+        else:
+            fila["docs"][etiqueta_tipo(t)] = estado_de(mios, ajenos)
+    fila["faltan"] = [n for n, v in fila["docs"].items() if v.startswith("✘")]
+    fila["estado"] = "COMPLETO" if not fila["faltan"] else "INCOMPLETO"
+    return fila
+
+
+def guardar_reporte_documentos(filas, columnas_docs, mes, anio):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Documentos"
+    cols = ["Documento", "Nombre", "Contrato", *columnas_docs, "Le falta", "Estado", "Detalle"]
+    ws.append(cols)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="2F5597")
+    verde, rojo, naranja = (PatternFill("solid", fgColor=x) for x in ("C6EFCE", "FFC7CE", "FFD8A8"))
+    for f in filas:
+        valores = [f["documento"], f["nombre"], f.get("contrato_th") or f["contrato"],
+                   *[f["docs"].get(n, "") for n in columnas_docs], ", ".join(f["faltan"]), f["estado"], f["detalle"]]
+        ws.append(valores)
+        r = ws.max_row
+        for j, n in enumerate(columnas_docs, start=4):
+            v = f["docs"].get(n, "")
+            if v:
+                ws.cell(r, j).fill = verde if v == "✔" else (naranja if "asociar" in v or "servidor" in v else rojo)
+        ws.cell(r, len(cols) - 1).fill = verde if f["estado"] == "COMPLETO" else (rojo if f["estado"] == "INCOMPLETO" else naranja)
+    anchos = [14, 38, 14, *[18] * len(columnas_docs), 45, 13, 60]
+    for i, w in enumerate(anchos, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+    ws.freeze_panes = "D2"
+
+    res = wb.create_sheet("Resumen")
+    res.append([f"Documentos — {MESES[mes].capitalize()} {anio}", ""])
+    res["A1"].font = Font(bold=True, size=13)
+    res.append(["Personas revisadas", len(filas)])
+    res.append(["Completas", sum(f["estado"] == "COMPLETO" for f in filas)])
+    res.append(["Incompletas", sum(f["estado"] == "INCOMPLETO" for f in filas)])
+    res.append(["Para revisar (contrato no encontrado)", sum(f["estado"] == "REVISAR" for f in filas)])
+    res.append([])
+    res.append(["Documento", "Personas a las que les falta"])
+    for c in res[res.max_row]:
+        c.font = Font(bold=True)
+    for n in columnas_docs:
+        res.append([n, sum(n in f["faltan"] for f in filas)])
+    res.column_dimensions["A"].width = 60
+    res.column_dimensions["B"].width = 30
+    ruta = AQUI / f"reporte_documentos_{dt.datetime.now():%Y%m%d_%H%M}.xlsx"
+    wb.save(ruta)
+    return ruta
+
+
 def conectar_chrome_bot(pw, cdp, url_th):
     """Se conecta al Chrome bot (puerto de depuración). Si no está abierto, lo abre y espera."""
     try:
@@ -832,11 +954,16 @@ def main():
     ap.add_argument("--tipo-nombre", help="con --tipo otro: nombre del tipo de anexo como sale en el aplicativo")
     ap.add_argument("--observacion", help="con --tipo contrato/otro: inicio de la Observación (p. ej. RUT)")
     ap.add_argument("--listar-tipos", action="store_true", help="muestra los tipos de anexo del aplicativo y sale")
+    ap.add_argument("--auditar", action="store_true",
+                    help="verifica (sin guardar) qué documentos le faltan a cada persona en TH")
+    ap.add_argument("--sin-prorroga", action="store_true", help="con --auditar: no exigir la prórroga del mes")
     args = ap.parse_args()
 
     import importlib.util
     if importlib.util.find_spec("pypdf") is None:
         sys.exit("Falta la librería para leer los PDF. Instálala con:  pip install pypdf")
+    if args.auditar:
+        args.aplicar = False  # verificar nunca guarda nada
     if args.tipo != "prorroga" and not args.carpeta and not args.listar_tipos:
         sys.exit("Trakio solo tiene prórrogas: para contrato u otros documentos escoge una carpeta (--carpeta).")
     if args.tipo == "otro" and not args.tipo_nombre and not args.listar_tipos:
@@ -859,6 +986,8 @@ def main():
     locales, trakio, en_trakio = None, None, {}
     if args.listar_tipos:
         personas = personas[:1]
+    elif args.auditar:
+        pass  # solo mira Talento Humano: no necesita Trakio ni carpeta
     elif args.carpeta:
         locales, sobrantes = asignar_archivos(args.carpeta, args.por, personas)
         for ruta, motivo in sobrantes:
@@ -875,6 +1004,8 @@ def main():
         log(f"Trakio: {len(en_trakio)} persona(s) con prórroga de {MESES[cfg.getint('proceso', 'mes')]}.")
 
     que = {"prorroga": "prórrogas", "contrato": "contrato inicial", "otro": f"tipo '{args.tipo_nombre}'"}[args.tipo]
+    if args.auditar:
+        que = "VERIFICAR DOCUMENTOS (no guarda nada)"
     log(f"===== Inicio modo {modo.upper()} — {que} — {len(personas)} persona(s) =====")
     if not personas:
         if filas:
@@ -907,6 +1038,42 @@ def main():
                 for t in th.tipos_anexo():
                     print(f"   - {t['texto']}")
             finally:
+                cerrar()
+            return
+        if args.auditar:
+            anio, mes = cfg.getint("proceso", "anio"), cfg.getint("proceso", "mes")
+            tipos, columnas, res = None, [], []
+            try:
+                for i, p in enumerate(personas, 1):
+                    log(f"({i}/{len(personas)}) {p['documento']} {p['nombre']} — contrato {p['contrato']}")
+                    try:
+                        if tipos is None:  # los tipos se leen del formulario del primer contrato que abra
+                            c = th.elegir_contrato(th.contratos(p["documento"]), p["documento"], p["contrato"])
+                            if c:
+                                th.abrir_anexos(p["documento"], c)
+                                tipos = [t["texto"] for t in th.tipos_anexo()]
+                                for t in tipos:
+                                    if clave_tipo(t) == "CONTRATO":
+                                        columnas += [CONTRATO_COL] + ([] if args.sin_prorroga else [PRORROGA_COL])
+                                    else:
+                                        columnas.append(etiqueta_tipo(t))
+                                log(f"Documentos que se exigen: {', '.join(columnas)}")
+                        fila = auditar(p, th, tipos or [], anio, mes)
+                        if args.sin_prorroga:
+                            fila["docs"].pop(PRORROGA_COL, None)
+                            fila["faltan"] = [n for n in fila["faltan"] if n != PRORROGA_COL]
+                            if fila["estado"] == "INCOMPLETO" and not fila["faltan"]:
+                                fila["estado"] = "COMPLETO"
+                    except Exception as e:  # noqa: BLE001
+                        fila = {**p, "docs": {}, "faltan": [], "estado": "REVISAR", "detalle": f"error: {str(e)[:250]}"}
+                        page.screenshot(path=str(AQUI / f"error_{p['documento']}.png"))
+                    log(f"   → {fila['estado']}" + (f" | le falta: {', '.join(fila['faltan'])}" if fila["faltan"] else "")
+                        + (f" | {fila['detalle']}" if fila["detalle"] else ""))
+                    res.append(fila)
+            finally:
+                ruta = guardar_reporte_documentos(res, columnas, mes, anio)
+                completos = sum(f["estado"] == "COMPLETO" for f in res)
+                log(f"Completos: {completos} de {len(res)}. Reporte: {ruta}")
                 cerrar()
             return
         try:

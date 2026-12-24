@@ -23,6 +23,7 @@ y corrige la Fecha de terminación de los contratos prorrogados. Los documentos 
 3. **De dónde salen los PDF:** Trakio (solo prórrogas) o una carpeta (prórrogas, contrato inicial u otro anexo).
 4. **Abrir Chrome del bot** e inicie sesión en Talento Humano con su usuario, clave y código.
 5. Siempre en este orden: **A. Revisar** (no guarda nada) → **B. Probar con UNA persona** → **C. Aplicar a TODOS**.
+   Para saber a quién le faltan documentos: **D. Verificar a TODOS** (no guarda nada).
 6. **Abrir último reporte** para ver qué pasó con cada persona.
 
 Desde la terminal también funciona: `python bot_prorrogas.py --help`.

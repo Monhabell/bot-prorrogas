@@ -66,6 +66,35 @@ Además:
 
 ---
 
+## Verificar documentos completos (botón "D. Verificar a TODOS")
+Revisa en Talento Humano, **sin guardar nada**, los anexos del contrato de cada persona de la hoja.
+Todos deben tener completos estos documentos:
+- Certificaciones académicas
+- Contrato inicial
+- Prórroga del mes (se puede desmarcar "Exigir también la prórroga del mes")
+- Experiencia laboral
+- Hoja de vida
+- Registros profesionales
+
+La lista sale de los tipos de anexo del aplicativo: si se agrega un tipo nuevo, el bot también lo exige.
+
+Al final deja un Excel `reporte_documentos_....xlsx` (botón "Abrir último reporte"):
+- **Hoja Documentos:** una fila por persona, una columna por documento, la columna **"Le falta"** y el Estado **COMPLETO / INCOMPLETO**.
+- **Hoja Resumen:** cuántas personas están completas y a cuántas les falta cada documento.
+
+Qué significa cada casilla:
+| Casilla | Significado |
+|---|---|
+| ✔ | El documento está anexado a este contrato |
+| ✘ falta | No está: hay que cargarlo |
+| ✘ está en otro contrato (asociar) | La persona lo tiene en otro contrato: basta asociarlo en la tabla "Asociar" |
+| ✘ sin archivo en el servidor | El registro existe, pero el archivo no está: hay que volver a cargarlo |
+
+Para cargar lo que falta use la opción **"Una carpeta"** con el tipo de documento correspondiente.
+Por ejemplo, ponga las hojas de vida en una carpeta y escoja "Otro tipo de anexo" → `Hoja de vida`.
+
+---
+
 ## Cómo deben estar guardados los archivos (opción "Una carpeta")
 
 **Reglas generales**

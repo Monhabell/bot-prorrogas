@@ -6,6 +6,7 @@
 - Los archivos se reconocen por N° de documento o por N° de contrato.
 - El Excel solo necesita CEDULA, NOMBRE, CONTRATO y FECHA FINAL (en cualquier orden). Botones "Comprobar Excel" y "Crear plantilla".
 - Guía "¿Cómo funciona?": cómo verifica y cómo guardar los archivos.
+- Verificar documentos completos: revisa a todos y dice a quién le falta qué anexo (Excel con resumen).
 - Actualizaciones automáticas desde GitHub.
 - La fecha de terminación se pone según la prórroga (PDF), aunque el Excel diga otra.
 - Aplica de una vez, sin pedir Enter en cada registro (opción "Preguntar" para ir paso a paso).

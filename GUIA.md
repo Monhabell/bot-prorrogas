@@ -12,6 +12,29 @@ Siempre empiece con **Revisar**, que no guarda nada. Luego **pruebe con UNA pers
 
 ---
 
+## Cómo debe estar el Excel
+El bot procesa **una hoja** del Excel, la que escoja en la ventana. Esa hoja necesita estas columnas:
+
+| Columna | Qué va | Ejemplo | ¿Obligatoria? |
+|---|---|---|---|
+| **CEDULA** | Número de documento, solo números | 65781935 | Sí |
+| **NOMBRE** | Nombre completo (solo aparece en el reporte) | ANA PÉREZ | No |
+| **CONTRATO** | Número y año del contrato, como está en Talento Humano | 4342-2026 o CPS-4342-2026 | Sí |
+| **FECHA FINAL** | Nueva fecha de terminación, según la prórroga | 31/12/2026 | Solo para prórrogas |
+
+- Las columnas pueden estar **en cualquier orden** y la hoja puede tener otras columnas: el bot las ignora.
+- El encabezado puede estar en cualquiera de las **primeras 15 filas**, por ejemplo debajo de un título.
+- También acepta otros nombres de encabezado: DOCUMENTO o IDENTIFICACION en vez de CEDULA,
+  y "Fecha final de contrato" o FECHA TERMINACION en vez de FECHA FINAL. No importan tildes ni mayúsculas.
+- **Una fila por persona.** Se ignoran las filas sin cédula numérica o sin contrato.
+- Si la hoja **no tiene FECHA FINAL**, para prórrogas se usa la fecha que dice el PDF.
+
+En la ventana:
+- **"Comprobar Excel"** muestra qué columna tomó para cada dato y cuántas personas encontró. Úselo antes de correr.
+- **"Crear plantilla de Excel"** crea un Excel vacío con las 4 columnas y una hoja de instrucciones.
+
+---
+
 ## Cómo verifica antes de subir algo
 
 ### Prórrogas
@@ -24,7 +47,7 @@ Si alguna de estas falla, no sube nada y lo deja en **REVISAR**, con el motivo e
 
 Además:
 - **PDF escaneado** (una imagen, no se puede leer): no lo sube. Revíselo usted a mano. Si está bien, escriba el documento de la persona en el campo **"PDF escaneados ya revisados"** y vuelva a correr.
-- **Fecha:** solo cambia la Fecha de terminación si la fecha del PDF y la **FECHA FINAL del Excel son iguales**. Si no coinciden, no la toca y lo deja en REVISAR.
+- **Fecha:** solo cambia la Fecha de terminación si la fecha del PDF y la **FECHA FINAL del Excel son iguales**. Si no coinciden, no la toca y lo deja en REVISAR. Si la hoja no tiene columna FECHA FINAL, usa la fecha del PDF.
 - **Nunca acorta una fecha:** si Talento Humano ya tiene una fecha posterior, solo lo reporta.
 - **Solo cambia la fecha si la prórroga del mes está anexada**, porque ya estaba o porque la acaba de subir.
 

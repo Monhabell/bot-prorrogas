@@ -115,37 +115,78 @@ def cargar_config():
 
 # ----------------------------------------------------------------------------- Excel de entrada
 
-def leer_personas(ruta_excel, hoja):
+# Nombres de columna que se aceptan (sin tildes, en mayúsculas). La primera fila que tenga
+# cédula y contrato se toma como encabezado (puede estar en cualquiera de las 15 primeras filas).
+COLUMNAS = {
+    "documento": ["CEDULA", "DOCUMENTO", "CC", "NO. DOCUMENTO", "N° DOCUMENTO", "NUMERO DOCUMENTO",
+                  "NUMERO DE DOCUMENTO", "IDENTIFICACION", "NO. CEDULA", "NUMERO DE CEDULA"],
+    "nombre": ["NOMBRE", "NOMBRES", "NOMBRE COMPLETO", "NOMBRES Y APELLIDOS", "CONTRATISTA"],
+    "contrato": ["CONTRATO", "NO. CONTRATO", "N° CONTRATO", "NUMERO CONTRATO", "NUMERO DE CONTRATO", "NRO CONTRATO"],
+    "fecha_final": ["FECHA FINAL", "FECHA FIN", "FECHA TERMINACION", "FECHA DE TERMINACION", "FECHA FINALIZACION"],
+}
+
+
+def _norm_encabezado(c):
+    return re.sub(r"\s+", " ", sin_tildes(c).strip()) if c is not None else ""
+
+
+def analizar_excel(ruta_excel, hoja):
+    """Lee la hoja y devuelve {personas, columnas: {campo: 'letra (texto)'}, fila_encabezado, faltan, ignoradas}.
+    No sale del programa: lo usa también la ventana para 'Comprobar Excel'."""
     wb = openpyxl.load_workbook(ruta_excel, read_only=True, data_only=True)
-    if hoja not in wb.sheetnames:
-        sys.exit(f"El Excel no tiene la hoja '{hoja}'. Hojas: {wb.sheetnames}")
-    filas = list(wb[hoja].iter_rows(values_only=True))
-    encabezado = [sin_tildes(c).strip() if c is not None else "" for c in filas[0]]
+    try:
+        if hoja not in wb.sheetnames:
+            raise ValueError(f"El Excel no tiene la hoja '{hoja}'. Hojas: {', '.join(wb.sheetnames)}")
+        filas = list(wb[hoja].iter_rows(values_only=True))
+    finally:
+        wb.close()
 
-    def col(*opciones, exacto=False):
-        for i, h in enumerate(encabezado):
-            for o in opciones:
-                if (h == o) if exacto else h.startswith(o):
-                    return i
-        sys.exit(f"No encuentro la columna {opciones} en la hoja '{hoja}'. Encabezados: {filas[0]}")
+    def buscar(encabezado, campo):
+        for opcion in COLUMNAS[campo]:  # en orden de preferencia
+            if opcion in encabezado:
+                return encabezado.index(opcion)
+        if campo == "fecha_final":  # p. ej. "FECHA FINAL CONTRATO"
+            return next((i for i, h in enumerate(encabezado) if any(h.startswith(o) for o in COLUMNAS[campo])), None)
+        return None
 
-    c_doc = col("DOCUMENTO", exacto=True)
-    c_nom = col("NOMBRE", exacto=True)
-    c_con = col("CONTRATO", exacto=True)
-    c_fin = col("FECHA FINAL")
+    fila_enc, cols = None, {}
+    for n, fila in enumerate(filas[:15]):
+        encabezado = [_norm_encabezado(c) for c in fila]
+        cols = {campo: buscar(encabezado, campo) for campo in COLUMNAS}
+        if cols["documento"] is not None and cols["contrato"] is not None:
+            fila_enc = n
+            break
+    if fila_enc is None:
+        raise ValueError("No encuentro el encabezado. La hoja debe tener al menos las columnas "
+                         "CEDULA (o DOCUMENTO) y CONTRATO en una de las primeras 15 filas.")
 
-    personas = []
-    for f in filas[1:]:
-        doc = f[c_doc]
-        if doc is None or not re.fullmatch(r"\d{5,12}", str(doc).strip().split(".")[0]):
+    personas, ignoradas = [], 0
+    for f in filas[fila_enc + 1:]:
+        val = lambda campo: f[cols[campo]] if cols[campo] is not None and cols[campo] < len(f) else None  # noqa: E731
+        doc = str(val("documento") or "").strip().split(".")[0].replace(" ", "")
+        if not doc:
             continue
-        personas.append({
-            "documento": str(doc).strip().split(".")[0],
-            "nombre": str(f[c_nom] or "").strip(),
-            "contrato": str(f[c_con] or "").strip(),
-            "fecha_final": a_fecha(f[c_fin]),
-        })
-    return personas
+        if not re.fullmatch(r"\d{5,12}", doc) or not str(val("contrato") or "").strip():
+            ignoradas += 1
+            continue
+        personas.append({"documento": doc, "nombre": str(val("nombre") or "").strip(),
+                         "contrato": str(val("contrato")).strip(), "fecha_final": a_fecha(val("fecha_final"))})
+    letra = openpyxl.utils.get_column_letter
+    encabezado = filas[fila_enc]
+    return {
+        "personas": personas,
+        "fila_encabezado": fila_enc + 1,
+        "columnas": {c: f"{letra(i + 1)} ({str(encabezado[i]).strip()})" for c, i in cols.items() if i is not None},
+        "faltan": [c for c, i in cols.items() if i is None],
+        "ignoradas": ignoradas,
+    }
+
+
+def leer_personas(ruta_excel, hoja):
+    try:
+        return analizar_excel(ruta_excel, hoja)["personas"]
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 # ----------------------------------------------------------------------------- Trakio

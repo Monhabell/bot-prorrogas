@@ -4,5 +4,6 @@
 - Ventana para usar el bot sin comandos (INICIAR_BOT.bat).
 - Subir desde una carpeta, además de Trakio: prórrogas, contrato inicial u otro tipo de anexo.
 - Los archivos se reconocen por N° de documento o por N° de contrato.
+- El Excel solo necesita CEDULA, NOMBRE, CONTRATO y FECHA FINAL (en cualquier orden). Botones "Comprobar Excel" y "Crear plantilla".
 - Guía "¿Cómo funciona?": cómo verifica y cómo guardar los archivos.
 - Actualizaciones automáticas desde GitHub.

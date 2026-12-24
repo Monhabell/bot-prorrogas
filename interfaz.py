@@ -131,6 +131,14 @@ class App(tk.Tk):
         ttk.Label(f1, text="Año:").grid(row=2, column=0, sticky="w")
         ttk.Spinbox(f1, textvariable=self.var_anio, from_=2025, to=2035, width=8).grid(row=2, column=1, sticky="w")
         ttk.Button(f1, text="Guardar mes", command=self.guardar).grid(row=2, column=3, sticky="w", pady=4)
+        ttk.Label(f1, foreground="#2F5597", justify="left",
+                  text="La hoja necesita estas columnas (en cualquier orden, encabezado en una de las primeras filas):\n"
+                       "   CEDULA   ·   NOMBRE   ·   CONTRATO   ·   FECHA FINAL (solo para prórrogas)").grid(
+            row=3, column=0, columnspan=5, sticky="w", pady=(6, 2))
+        fb = ttk.Frame(f1)
+        fb.grid(row=4, column=0, columnspan=5, sticky="w")
+        ttk.Button(fb, text="Comprobar Excel", command=self.comprobar_excel).pack(side="left")
+        ttk.Button(fb, text="Crear plantilla de Excel", command=self.crear_plantilla).pack(side="left", padx=6)
         self.after(100, self.cargar_hojas)
 
         # --- 1b. Origen de los documentos
@@ -270,6 +278,12 @@ class App(tk.Tk):
                 caja.insert("end", linea[2:] + "\n", "h1")
             elif linea.strip() == "---":
                 caja.insert("end", "\n")
+            elif linea.startswith("|"):
+                celdas = [c.strip().replace("**", "").replace("`", "") for c in linea.strip().strip("|").split("|")]
+                if all(set(c) <= set("-: ") for c in celdas):
+                    continue  # línea |---|---| de la tabla
+                caja.insert("end", "   " + "   ·   ".join(celdas) + "\n",
+                            "h3" if not caja.get("end-2l", "end-1c").startswith("   ") else ())
             else:
                 caja.insert("end", linea.replace("**", "").replace("`", "") + "\n")
         caja.configure(state="disabled")
@@ -342,6 +356,85 @@ class App(tk.Tk):
         mes_txt = f"{self.var_mes.get()} {self.var_anio.get()}"
         if self.var_hoja.get() not in hojas and mes_txt in [h.strip() for h in hojas]:
             self.var_hoja.set(next(h for h in hojas if h.strip() == mes_txt))
+
+    def comprobar_excel(self):
+        """Muestra qué columna usa el bot para cada dato y cuántas personas encontró."""
+        ruta, hoja = self.var_ruta.get().strip(), self.var_hoja.get()
+        if not Path(ruta).exists() or not hoja:
+            messagebox.showerror("Excel", "Escoge primero el Excel y la hoja.")
+            return
+        try:
+            from bot_prorrogas import analizar_excel
+            a = analizar_excel(ruta, hoja)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("Excel", f"La hoja '{hoja}' no sirve todavía:\n\n{e}")
+            return
+        nombres = {"documento": "Cédula", "nombre": "Nombre", "contrato": "Contrato", "fecha_final": "Fecha final"}
+        lineas = [f"Encabezado en la fila {a['fila_encabezado']}.", ""]
+        for campo, txt in nombres.items():
+            if campo in a["columnas"]:
+                lineas.append(f"✔ {txt}:  columna {a['columnas'][campo]}")
+            elif campo == "fecha_final":
+                lineas.append("— Fecha final: no está. Para prórrogas se usará la fecha que dice el PDF.")
+            else:
+                lineas.append(f"— {txt}: no está (no es obligatoria)")
+        lineas += ["", f"Personas encontradas: {len(a['personas'])}"]
+        if a["ignoradas"]:
+            lineas.append(f"Filas ignoradas (cédula no numérica o sin contrato): {a['ignoradas']}")
+        if a["personas"]:
+            p = a["personas"][0]
+            lineas += ["", "Primera persona:", f"   {p['documento']}  {p['nombre']}  —  contrato {p['contrato']}"
+                       + (f"  —  fecha final {p['fecha_final']:%d/%m/%Y}" if p["fecha_final"] else "")]
+        messagebox.showinfo("Comprobar Excel", "\n".join(lineas))
+
+    def crear_plantilla(self):
+        hoja = f"{self.var_mes.get()} {self.var_anio.get()}"
+        ruta = filedialog.asksaveasfilename(title="Guardar plantilla", defaultextension=".xlsx",
+                                            initialfile=f"Plantilla prorrogas {hoja}.xlsx",
+                                            filetypes=[("Excel", "*.xlsx")])
+        if not ruta:
+            return
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = hoja
+        ws.append(["CEDULA", "NOMBRE", "CONTRATO", "FECHA FINAL"])
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="2F5597")
+        for col, ancho in zip("ABCD", (16, 40, 16, 14)):
+            ws.column_dimensions[col].width = ancho
+        for fila in range(2, 501):
+            ws.cell(fila, 1).number_format = "@"          # cédula como texto (sin decimales ni notación científica)
+            ws.cell(fila, 4).number_format = "DD/MM/YYYY"
+        ws.freeze_panes = "A2"
+        inst = wb.create_sheet("INSTRUCCIONES")
+        for linea in [
+            "Cómo llenar la hoja",
+            "",
+            "CEDULA: solo números, sin puntos ni espacios. Ej: 65781935",
+            "NOMBRE: nombre completo (solo para el reporte).",
+            "CONTRATO: número y año del contrato, como está en Talento Humano. Ej: 4342-2026 (también vale CPS-4342-2026).",
+            "FECHA FINAL: nueva fecha de terminación según la prórroga, en formato día/mes/año. Ej: 31/12/2026.",
+            "     Solo se usa para prórrogas. El bot solo cambia la fecha si coincide con la del PDF.",
+            "",
+            "Una fila por persona. No deje filas en blanco en medio.",
+            "Puede cambiar el nombre de la hoja; en el bot escoja esa hoja.",
+        ]:
+            inst.append([linea])
+        inst["A1"].font = Font(bold=True, size=13)
+        inst.column_dimensions["A"].width = 110
+        try:
+            wb.save(ruta)
+        except PermissionError:
+            messagebox.showerror("Plantilla", "No pude guardar: ¿tienes ese archivo abierto en Excel?")
+            return
+        if messagebox.askyesno("Plantilla", f"Plantilla creada:\n{ruta}\n\n¿Usarla en el bot y abrirla para llenarla?"):
+            self.var_ruta.set(str(Path(ruta)))
+            self.var_hoja.set(hoja)
+            self.cargar_hojas()
+            os.startfile(ruta)
 
     def guardar(self, avisar=True):
         ruta, hoja = self.var_ruta.get().strip(), self.var_hoja.get()

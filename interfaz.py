@@ -133,7 +133,7 @@ class App(tk.Tk):
         ttk.Button(f1, text="Guardar mes", command=self.guardar).grid(row=2, column=3, sticky="w", pady=4)
         ttk.Label(f1, foreground="#2F5597", justify="left",
                   text="La hoja necesita estas columnas (en cualquier orden, encabezado en una de las primeras filas):\n"
-                       "   CEDULA   ·   NOMBRE   ·   CONTRATO   ·   FECHA FINAL (solo para prórrogas)").grid(
+                       "   CEDULA   ·   NOMBRE   ·   CONTRATO   ·   FECHA FINAL (opcional: la fecha se toma de la prórroga)").grid(
             row=3, column=0, columnspan=5, sticky="w", pady=(6, 2))
         fb = ttk.Frame(f1)
         fb.grid(row=4, column=0, columnspan=5, sticky="w")
@@ -375,7 +375,7 @@ class App(tk.Tk):
             if campo in a["columnas"]:
                 lineas.append(f"✔ {txt}:  columna {a['columnas'][campo]}")
             elif campo == "fecha_final":
-                lineas.append("— Fecha final: no está. Para prórrogas se usará la fecha que dice el PDF.")
+                lineas.append("— Fecha final: no está (no hace falta: la fecha se toma de la prórroga).")
             else:
                 lineas.append(f"— {txt}: no está (no es obligatoria)")
         lineas += ["", f"Personas encontradas: {len(a['personas'])}"]
@@ -416,8 +416,8 @@ class App(tk.Tk):
             "CEDULA: solo números, sin puntos ni espacios. Ej: 65781935",
             "NOMBRE: nombre completo (solo para el reporte).",
             "CONTRATO: número y año del contrato, como está en Talento Humano. Ej: 4342-2026 (también vale CPS-4342-2026).",
-            "FECHA FINAL: nueva fecha de terminación según la prórroga, en formato día/mes/año. Ej: 31/12/2026.",
-            "     Solo se usa para prórrogas. El bot solo cambia la fecha si coincide con la del PDF.",
+            "FECHA FINAL (opcional): nueva fecha de terminación, día/mes/año. Ej: 31/12/2026.",
+            "     El bot toma la fecha de la prórroga (PDF); esta columna solo se usa con PDF escaneados.",
             "",
             "Una fila por persona. No deje filas en blanco en medio.",
             "Puede cambiar el nombre de la hoja; en el bot escoja esa hoja.",

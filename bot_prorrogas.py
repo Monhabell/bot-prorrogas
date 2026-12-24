@@ -624,22 +624,34 @@ def procesar(persona, th, trakio_docs, trakio, cfg, aplicar, carpeta, verificado
 
     # 4. fecha de terminación
     antes = th.abrir_detalle(doc, c)
+    # La fecha que manda es la de la prórroga (el PDF ya se verificó: contrato y mes correctos).
+    # El Excel solo se usa si no hay PDF legible, y para un PDF escaneado verificado a mano solo si
+    # la fecha del Excel cae en el mes que se procesa (si no, el Excel está desactualizado).
     fecha_pdf = info["fin"] if info and info["tipo"] == "ok" else None
     excel = persona["fecha_final"]
-    meta = fecha_pdf or excel
+    if fecha_pdf:
+        meta = fecha_pdf
+        if excel and excel != fecha_pdf:
+            notas.append(f"el Excel dice {ddmmaaaa(excel)}, uso la fecha de la prórroga {ddmmaaaa(fecha_pdf)}")
+    elif info and info["tipo"] == "manual":
+        meta = excel if excel and (excel.year, excel.month) == (anio, mes) else None
+        if not meta:
+            notas.append(f"PDF escaneado: el Excel dice {ddmmaaaa(excel) or 'nada'}, que no es de "
+                         f"{MESES[mes].lower()}; pon la FECHA FINAL correcta en el Excel o cámbiala a mano")
+    else:
+        meta = excel
     fila["fecha_antes"] = ddmmaaaa(antes)
     fila["fecha_despues"] = ddmmaaaa(antes)
     fila["fecha_pdf"] = ddmmaaaa(fecha_pdf)
     cambio_fecha = None
-    if fecha_pdf and excel and fecha_pdf != excel:
-        notas.append(f"el Excel dice {ddmmaaaa(excel)} pero la prórroga dice {ddmmaaaa(fecha_pdf)}: no toco la fecha")
+    if not meta:
+        if not (info and info["tipo"] == "manual"):
+            notas.append("no hay fecha final (ni en la prórroga ni en el Excel)")
         cambio_fecha = "revisar"
-    elif not meta:
-        notas.append("el Excel no tiene fecha final")
     elif antes == meta:
         cambio_fecha = "igual"
     elif antes and antes > meta:
-        notas.append("TH tiene una fecha POSTERIOR a la del Excel: no la toco")
+        notas.append(f"TH tiene una fecha POSTERIOR ({ddmmaaaa(antes)}) a la nueva ({ddmmaaaa(meta)}): no la toco")
         cambio_fecha = "revisar"
     elif not anexo_listo and not (not aplicar and fila["anexo"].startswith("PENDIENTE")):  # noqa: E501
         notas.append("no cambio la fecha porque la prórroga no está anexada")
